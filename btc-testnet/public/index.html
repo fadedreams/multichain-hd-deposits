@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testnet4 deposits</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 20px; }
+  code, li { font-family: ui-monospace, monospace; word-break: break-all; }
+  input, button { font: inherit; padding: 8px 12px; }
+  img { background: #fff; display: block; margin: 12px 0; }
+</style>
+</head>
+<body>
+<h1>Testnet4 deposits</h1>
+
+<div id="signup" hidden>
+  <input id="name" placeholder="Your name" maxlength="40">
+  <button id="create">Create account</button>
+</div>
+
+<div id="account" hidden>
+  <p id="who"></p>
+  <code id="addr"></code>
+  <img id="qr" width="200" height="200" alt="Deposit address QR code">
+  <button id="copy">Copy address</button>
+  <h2 id="balance"></h2>
+  <ul id="list"></ul>
+</div>
+<p id="status" role="status"></p>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (s) => (s / 1e8).toFixed(8) + ' tBTC';
+let token = localStorage.getItem('token');
+
+async function refresh() {
+  $('signup').hidden = !!token;
+  $('account').hidden = !token;
+  if (!token) return;
+  try {
+    const r = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + token } });
+    if (r.status === 401) { localStorage.removeItem('token'); token = null; return refresh(); }
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    $('who').textContent = `${d.name} (user #${d.id})`;
+    $('addr').textContent = d.address;
+    $('qr').src = d.qr;
+    $('balance').textContent = 'Balance: ' + fmt(d.balance);
+    const rows = [
+      ...d.pending.map((t) => `Pending (needs ${d.required} confirmations): ${fmt(t.sats)} ${t.txid}`),
+      ...d.deposits.map((t) => `Confirmed: ${fmt(t.sats)} ${t.txid}`),
+    ];
+    $('list').replaceChildren(...rows.map((text) => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      return li;
+    }));
+    $('status').textContent = '';
+  } catch (e) {
+    $('status').textContent = 'Check failed: ' + e.message;
+  }
+}
+
+$('create').onclick = async () => {
+  const r = await fetch('/api/users', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: $('name').value }),
+  });
+  const d = await r.json();
+  if (!r.ok) return ($('status').textContent = d.error);
+  localStorage.setItem('token', (token = d.token));
+  refresh();
+};
+$('copy').onclick = () => navigator.clipboard.writeText($('addr').textContent);
+refresh();
+setInterval(refresh, 15000);
+</script>
+</body>
+</html>
