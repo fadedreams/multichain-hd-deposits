@@ -1,4 +1,3 @@
-
 # BTC Testnet Deposits
 
 A small Express module that gives each user their own Bitcoin **testnet4** deposit address and credits their balance once a payment has enough confirmations.
@@ -25,7 +24,7 @@ Addresses come from a BIP-84 HD wallet (native SegWit, `tb1...`). The server hol
 
 1. **Offline, once:** `npm run generate` creates a 24-word mnemonic and prints the XPUB. The mnemonic stays offline. The XPUB goes into `.env`.
 2. **Sign-up:** a user registers, gets the next free index, and receives an address derived from the XPUB. The server returns a random bearer token, and only its SHA-256 hash is stored.
-3. **Payment:** the user sends tBNB... sorry, **tBTC** to their address from any wallet.
+3. **Payment:** the user sends **tBTC** to their address from any wallet.
 4. **Scanning:** the scanner reads new blocks up to `tip - CONFIRMATIONS + 1` and records every output that pays a known address.
 5. **Crediting:** once a deposit is deep enough, its balance is credited, `creditUser()` runs, and the state is saved.
 
@@ -98,7 +97,7 @@ CONFIRMATIONS=3
 PORT=3000
 ```
 
-Never put the mnemonic in `.env`. The server refuses nothing else, so keep this rule yourself.
+Never put the mnemonic in `.env`. The server never needs the mnemonic, so keep it out of `.env`.
 
 ### 4. Start the server
 
