@@ -1,0 +1,22 @@
+{
+  "name": "btc-testnet-deposits",
+  "version": "2.0.0",
+  "private": true,
+  "main": "server.js",
+  "engines": { "node": ">=20.6" },
+  "scripts": {
+    "generate": "node scripts/generate-wallet.js",
+    "user-key": "node scripts/user-key.js",
+    "start": "node --env-file=.env server.js",
+    "send": "node scripts/send.js"
+  },
+  "dependencies": {
+    "bip32": "^4.0.0",
+    "bip39": "^3.1.0",
+    "bitcoinjs-lib": "^6.1.5",
+    "express": "^4.19.2",
+    "qrcode": "^1.5.4",
+    "tiny-secp256k1": "^2.2.3",
+    "ws": "^8.18.0"
+  }
+}
