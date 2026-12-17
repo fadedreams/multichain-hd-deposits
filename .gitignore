@@ -1,0 +1,15 @@
+# secrets and runtime data
+.env
+.env.*
+!.env.example
+wallet-db.json
+*.tmp
+data/
+
+# dependencies
+node_modules/
+
+# OS and editor files
+.DS_Store
+.vscode/
+.idea/
