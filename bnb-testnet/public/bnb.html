@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Deposit BNB</title>
+  <style>
+    body { font-family: sans-serif; max-width: 480px; margin: 60px auto; text-align: center; }
+    button { padding: 10px 20px; font-size: 15px; cursor: pointer; }
+    input { padding: 9px; font-size: 15px; border: 1px solid #ccc; border-radius: 6px; }
+    #walletBtn { padding: 12px 24px; font-size: 16px; }
+    .field { margin: 14px 0; text-align: left; }
+    .field label { font-size: 13px; color: #666; }
+    .row { display: flex; gap: 8px; margin-top: 4px; }
+    .row code { flex: 1; padding: 10px; background: #f3f3f5; border-radius: 6px; word-break: break-all; font-size: 13px; }
+    #balance { font-size: 22px; font-weight: bold; margin: 12px 0; }
+    #status { margin-top: 16px; font-weight: bold; }
+    #deposits { list-style: none; padding: 0; text-align: left; font-size: 14px; }
+    #deposits li { padding: 6px 0; border-bottom: 1px solid #eee; }
+    .note { font-size: 12px; color: #888; }
+  </style>
+</head>
+<body>
+  <h2>Deposit tBNB</h2>
+
+  <div id="login">
+    <p class="note">Demo only: a real site would use the logged-in user instead of this box.</p>
+    <input id="userId" value="demo1" maxlength="64" placeholder="User ID">
+    <button id="getBtn">Get my deposit address</button>
+  </div>
+
+  <div id="box" style="display:none">
+    <div id="balance"></div>
+    <p>Your personal deposit address. Send any amount (at least 0.0001 tBNB) to it, any time.</p>
+    <img id="qr" alt="QR code">
+    <div class="field">
+      <label>Address (BNB Smart Chain Testnet, chain ID 97)</label>
+      <div class="row"><code id="addr"></code><button onclick="copyText('addr', this)">Copy</button></div>
+    </div>
+    <hr>
+    <p><b>Or pay from MetaMask</b></p>
+    <p><input id="amount" value="0.001" size="10"> tBNB</p>
+    <p><button id="walletBtn">Deposit with MetaMask</button></p>
+    <h4>Deposits</h4>
+    <ul id="deposits"></ul>
+  </div>
+
+  <div id="status"></div>
+
+  <script>
+    const statusEl = document.getElementById("status");
+    let timer, current;
+
+    function copyText(id, btn) {
+      navigator.clipboard.writeText(document.getElementById(id).textContent);
+      const old = btn.textContent; btn.textContent = "Copied";
+      setTimeout(() => (btn.textContent = old), 1200);
+    }
+
+    function setStatus(text, color) { statusEl.textContent = text; statusEl.style.color = color || ""; }
+
+    // "0.001" -> 1000000000000000n (wei) without floating point
+    function toWei(str) {
+      if (!/^\d+(\.\d{1,18})?$/.test(str)) return null;
+      const [whole, frac = ""] = str.split(".");
+      return BigInt(whole) * 10n ** 18n + BigInt(frac.padEnd(18, "0"));
+    }
+
+    const STATUS_TEXT = {
+      confirming: "waiting for confirmations...",
+      credited: "credited",
+      failed: "failed on chain",
+      dropped: "dropped",
+    };
+
+    function renderUser(u) {
+      document.getElementById("balance").textContent = "Balance: " + u.balance + " tBNB";
+      const list = document.getElementById("deposits");
+      list.textContent = "";
+      if (!u.deposits.length) {
+        const li = document.createElement("li");
+        li.textContent = "No deposits yet.";
+        list.append(li);
+      }
+      for (const d of u.deposits) {
+        const li = document.createElement("li");
+        const a = document.createElement("a");
+        a.href = "https://testnet.bscscan.com/tx/" + d.txHash;
+        a.target = "_blank";
+        a.textContent = d.txHash.slice(0, 10) + "...";
+        li.append(d.amount + " tBNB, " + (STATUS_TEXT[d.status] || d.status) + " (", a, ")");
+        list.append(li);
+      }
+    }
+
+    function showUser(u) {
+      current = u;
+      document.getElementById("login").style.display = "none";
+      document.getElementById("box").style.display = "block";
+      if (u.qr) document.getElementById("qr").src = u.qr;
+      document.getElementById("addr").textContent = u.address;
+      renderUser(u);
+    }
+
+    function startPolling(userId) {
+      clearInterval(timer);
+      timer = setInterval(async () => {
+        try {
+          const r = await fetch("/api/user/" + encodeURIComponent(userId));
+          if (r.ok) renderUser(await r.json());
+        } catch (e) { /* try again next tick */ }
+      }, 3000);
+    }
+
+    async function load(userId) {
+      const r = await fetch("/api/deposit-address", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId }),
+      });
+      const data = await r.json();
+      if (!r.ok) { setStatus(data.error || "Error", "red"); return; }
+      localStorage.setItem("bnbUserId", userId);
+      setStatus("");
+      showUser(data);
+      startPolling(userId);
+    }
+
+    document.getElementById("getBtn").onclick = () => load(document.getElementById("userId").value.trim());
+
+    // Pay with a browser wallet (MetaMask etc.)
+    document.getElementById("walletBtn").onclick = async () => {
+      if (!window.ethereum) { alert("No browser wallet found. Use the address above."); return; }
+      const wei = toWei(document.getElementById("amount").value.trim());
+      if (wei === null || wei <= 0n) { setStatus("Enter a valid amount.", "red"); return; }
+      try {
+        const [from] = await window.ethereum.request({ method: "eth_requestAccounts" });
+        try {
+          await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x61" }] });
+        } catch (e) {
+          if (e.code === 4902 || e.code === -32603) {
+            await window.ethereum.request({
+              method: "wallet_addEthereumChain",
+              params: [{
+                chainId: "0x61",
+                chainName: "BNB Smart Chain Testnet",
+                nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
+                rpcUrls: ["https://data-seed-prebsc-1-s1.bnbchain.org:8545"],
+                blockExplorerUrls: ["https://testnet.bscscan.com"],
+              }],
+            });
+          } else throw e;
+        }
+        await window.ethereum.request({
+          method: "eth_sendTransaction",
+          params: [{ from, to: current.address, value: "0x" + wei.toString(16) }],
+        });
+        setStatus("Transaction sent, it will show in the list below.", "#b36b00");
+      } catch (e) {
+        setStatus(e.code === 4001 ? "Payment cancelled in wallet." : "Wallet error: " + (e.message || e), "red");
+      }
+    };
+
+    // Resume when the page is reopened
+    (() => {
+      const saved = localStorage.getItem("bnbUserId");
+      if (saved) { document.getElementById("userId").value = saved; load(saved); }
+    })();
+  </script>
+</body>
+</html>
